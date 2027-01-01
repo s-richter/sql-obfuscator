@@ -36,6 +36,8 @@ sqlglot's tokenizer types `Date`, `Comment` and `Format` as keywords, but T-SQL 
 - it is a type word in a type position: after `AS` inside `CAST`, `CONVERT`, `TRY_CAST` or `TRY_CONVERT`; after a name in a `DECLARE`, a column definition, a parameter list or `RETURNS`; after `ADD` or `ALTER COLUMN name` in `ALTER TABLE`,
 - or it is on the keep-list (system objects and the user's `keep.txt`).
 
+Decision record 0010 replaces this list: it narrows the function rule, which leaks a table called `Log`, and adds contextual keywords such as `TRY`.
+
 Where no rule applies, the word is renamed and listed in the report as possibly structural. That can hide a harmless type word from the LLM, which is confusing but reversible and never a leak, so record 0001's safety property holds again. The structure check compares token types with every renamed word counted as a name token, because `Date` arrives as a type token and leaves as a name token.
 
 ## 3. A name has one spelling within a workspace

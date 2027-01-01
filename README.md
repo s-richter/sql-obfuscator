@@ -91,7 +91,7 @@ Every obfuscation runs four checks. If one fails, no obfuscated script is writte
 there is no option to override that.
 
 1. **Round-trip:** deobfuscating the result gives back the formatted script exactly.
-2. **Leak:** no name or protected value from the original is left in the result.
+2. **Leak:** everything in the result is a replacement or was kept by a stated rule.
 3. **Structure:** the result has the same kinds of tokens in the same order.
 4. **Ban-list:** nothing on your ban-list appears in the result (from milestone 2).
 
@@ -99,7 +99,7 @@ The limits:
 
 - **Numbers are visible by default.** If your scripts contain sensitive numbers such as
   account numbers or thresholds, you will have to switch number obfuscation on (planned
-  for milestone 2; its rule is still a proposal).
+  for milestone 3; its rule is still a proposal).
 - **Structure is visible on purpose.** Someone who already knows your database could
   recognise a script by its shape. The tool does not try to prevent that.
 - **The task text is yours to check.** The tool cannot catch a sensitive word that appears
@@ -108,7 +108,7 @@ The limits:
 ## Supported SQL
 
 T-SQL first, including stored procedures with `GO` batches, cursors and `TRY/CATCH`. Hive
-follows in milestone 2.
+follows in milestone 3.
 
 The engine reads the script as a stream of tokens and does not rely on a full parse. SQL
 parsers stumble on procedural T-SQL, and a script the parser misreads would leak or come
@@ -123,11 +123,11 @@ formatted; procedural code is left as written until milestone 4.
 
 | Command | Purpose | Arrives in |
 |---|---|---|
-| `sqlobf obfuscate` | Create or update a workspace from one or more scripts. | Milestone 1 |
+| `sqlobf obfuscate` | Create or update a workspace from a script; several scripts from milestone 3. | Milestone 1 |
 | `sqlobf deobfuscate` | Translate any text (SQL, Markdown, HTML) back using a workspace's mapping. | Milestone 1 |
 | `sqlobf format` | Pretty-print a script without obfuscating it. | Milestone 1 |
 | `sqlobf map` | Show, search or export the mapping. | Milestone 1 |
-| `sqlobf bundle` | Produce instructions, task and obfuscated script for an LLM. | Milestone 3 |
+| `sqlobf bundle` | Produce instructions, task and obfuscated script for an LLM. | Milestone 2 |
 
 Five commands, on purpose. Settings are stored in the workspace the first time you use it,
 so later commands need no flags.
@@ -138,8 +138,8 @@ so later commands need no flags.
 |---|---|---|
 | 0 | Foundation: decisions, test scripts, word lists, CI | Done |
 | 1 | Core command line for T-SQL | Next |
-| 2 | Hive, ban-list, number obfuscation, several scripts per workspace | Planned |
-| 3 | The LLM loop: bundle and response handling | Planned |
+| 2 | The LLM loop: bundle, ban-list and response handling | Planned |
+| 3 | Hive, number obfuscation, several scripts per workspace | Planned |
 | 4 | Formatting inside procedure bodies | Planned |
 | 5 | Web UI (FastAPI, React and Vite) | Planned |
 | 6 | Direct LLM connection, notes on tables and columns, diagrams | Planned |

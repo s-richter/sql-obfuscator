@@ -13,4 +13,5 @@ The earlier attempt at this tool was abandoned largely because its command line 
 ## Consequences
 
 - A proposed sixth command or a flag that depends on another flag needs a new decision record, not just a pull request.
+- The exact arguments of the milestone 1 commands are in decision record 0010.
 - Deliberately not carried over from the earlier tool: dialect translation, irreversible redaction, the sensitive-columns policy, override flags, structured edit files, and a separate `verify`/`roundtrip` command (`obfuscate` always verifies).
