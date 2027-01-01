@@ -50,7 +50,7 @@ def obfuscate() -> None:
 @app.command(context_settings=_PLACEHOLDER)
 def bundle() -> None:
     """Produce instructions, task and obfuscated script for an LLM."""
-    _not_yet("bundle", 3)
+    _not_yet("bundle", 2)
 
 
 @app.command(context_settings=_PLACEHOLDER)

@@ -9,4 +9,5 @@ Fake names are assigned by shuffling the word lists with a seed and handing them
 
 - The seed reproduces a run only from an empty mapping; with an existing mapping the mapping wins.
 - Values use numbered placeholders (`'text_017'`), deliberately unlike fake names, so the two cannot be confused in LLM prose.
+- A word added to `keep.txt` is no longer replaced, but its entry stays (decision record 0010).
 - The mapping is as sensitive as the originals and must never be part of a bundle.
