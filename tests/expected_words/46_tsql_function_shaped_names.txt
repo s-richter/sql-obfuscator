@@ -1,0 +1,17 @@
+2: CREATE TABLE dbo Log* LogId* INT NOT NULL Rank* INT NULL Deleted* BIT NOT NULL Replace* VARCHAR NULL
+3: CREATE INDEX IX_Log_Rank* ON Log* Rank*
+5: INSERT INTO Log* LogId* Rank* Deleted* VALUES
+6: INSERT Log* LogId* Rank* Deleted* VALUES LEN
+8: WITH Rank* LogId* Position* AS
+9: SELECT LogId* RANK OVER ORDER BY LogId* FROM Log*
+10: Translate* LogId* AS
+11: SELECT LogId* FROM Rank*
+13: SELECT r* LogId* LOG r* Position* AS Log* dbo Format* r* Position* AS Formatted*
+14: FORMAT r* Position* AS Replace*
+15: FROM Rank* AS r*
+16: JOIN Translate* AS t* ON t* LogId* r* LogId*
+17: JOIN Log* NOLOCK ON Log* LogId* r* LogId*
+18: WHERE Log* Deleted*
+20: UPDATE Log* SET Deleted* Rank* ABS Rank*
+21: OUTPUT deleted Deleted* inserted Deleted*
+22: WHERE Deleted*

@@ -1,0 +1,25 @@
+2: CREATE TABLE dbo Notes*
+3: Id* INT NOT NULL
+4: Date* DATE NOT NULL
+5: Comment* NVARCHAR NULL
+6: Format* VARCHAR NULL
+7: Value* DECIMAL NULL
+8: Type* VARCHAR NULL
+11: DECLARE Cutoff* DATE CAST AS DATE
+13: SELECT
+14: n* Date*
+15: n* Comment*
+16: n* Format*
+17: n* Value*
+18: n* Type*
+19: [Date]* AS BracketedDate*
+20: CAST n* Date* AS DATETIME AS DateTimeValue*
+21: CONVERT VARCHAR n* Date* AS Date*
+22: FORMAT n* Value* AS Formatted*
+23: FROM dbo Notes* n*
+24: WHERE n* Date* Cutoff*
+25: AND Comment* IS NOT NULL
+26: ORDER BY Date* Format*
+28: UPDATE dbo Notes*
+29: SET Comment* Format*
+30: WHERE Date* Cutoff*

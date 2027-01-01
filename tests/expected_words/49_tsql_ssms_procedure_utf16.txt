@@ -1,0 +1,19 @@
+1: USE [SalesDB]*
+2: GO
+4: SET ANSI_NULLS ON
+5: GO
+6: SET QUOTED_IDENTIFIER ON
+7: GO
+12: ALTER PROCEDURE [dbo] [usp_FindCustomer]*
+13: Name* [nvarchar]
+14: Since* [date]
+15: AS
+16: BEGIN
+17: SET NOCOUNT ON
+19: SELECT TOP [CustomerId]*
+20: [Customer Name]*
+21: CAST [Date]* AS [datetime] AS [Straße]*
+22: FROM [SalesDB]* [dbo] [Customers]*
+23: WHERE [Customer Name]* Name* AND [Date]* Since*
+24: END
+25: GO

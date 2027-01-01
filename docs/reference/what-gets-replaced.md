@@ -42,7 +42,8 @@ and an animal, for example `frozen_lion`.
   it is kept from the next run on, and older responses can still be translated back.
 - **Unknown words are replaced.** If the tool does not recognise a built-in function, it
   gives it a fake name and lists it in the report. That is confusing for the LLM but never
-  a leak; add the word to `keep.txt` to fix it.
+  a leak; add the word to `keep.txt` to fix it. The same goes for system views and system
+  procedures the tool does not know.
 - **Names that look like keywords are still names.** A column called `Date`, `Comment` or
   `Format` is replaced like any other name, while `DATE` as a data type (`CAST(x AS DATE)`)
   and `FORMAT(...)` as a function are kept. The tool decides by position with a small set

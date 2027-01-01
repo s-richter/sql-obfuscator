@@ -1,0 +1,28 @@
+1: USE [SalesDB]*
+2: GO
+4: SET ANSI_NULLS ON
+5: GO
+6: SET QUOTED_IDENTIFIER ON
+7: GO
+8: CREATE TABLE [dbo] [Customers]*
+9: [CustomerId]* [int] IDENTITY NOT NULL
+10: [Customer Name]* [nvarchar] NOT NULL
+11: [Order]* [int] NULL
+12: [Date]* [date] NULL
+13: [int]* [varchar] max NULL
+14: [CreditLimit]* [decimal] NULL
+15: [Contact]* [dbo] [EmailAddress]* NULL
+16: CONSTRAINT [PK_Customers]* PRIMARY KEY CLUSTERED
+18: [CustomerId]* ASC
+19: WITH PAD_INDEX OFF STATISTICS_NORECOMPUTE OFF IGNORE_DUP_KEY OFF ALLOW_ROW_LOCKS ON ALLOW_PAGE_LOCKS ON ON [PRIMARY]
+20: ON [PRIMARY] TEXTIMAGE_ON [PRIMARY]
+21: GO
+22: ALTER TABLE [dbo] [Customers]* ADD CONSTRAINT [DF_Customers_Date]* DEFAULT getdate FOR [Date]*
+23: GO
+24: ALTER TABLE [dbo] [Customers]* WITH CHECK ADD CONSTRAINT [FK_Customers_Regions]* FOREIGN KEY [Order]*
+25: REFERENCES [dbo] [Regions]* [Primary]*
+26: GO
+27: ALTER TABLE [dbo] [Customers]* CHECK CONSTRAINT [FK_Customers_Regions]*
+28: GO
+29: EXEC sys sp_addextendedproperty name* value* level0type* level0name* level1type* level1name*
+30: GO
