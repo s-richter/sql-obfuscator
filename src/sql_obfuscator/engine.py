@@ -78,6 +78,11 @@ def _rewrite(text: str, edits: list[Edit]) -> str:
     return "".join(parts) + text[done:]
 
 
+def _as_in_prose(value: str) -> str:
+    """``%O''Brien%`` as a comment would mention it: ``O'Brien``."""
+    return re.sub(r"^\W+|\W+$", "", value.replace("''", "'"))
+
+
 def whole_words(texts: Iterable[str]) -> re.Pattern[str] | None:
     """A pattern for any of ``texts`` as a whole word in any casing; ``None`` without texts."""
     alternatives = "|".join(re.escape(text) for text in sorted(texts, key=len, reverse=True))
@@ -140,7 +145,10 @@ class _Replacement:
                 self._replace(piece, self._value_replacement(piece), obfuscated)
         # Comments come last: a kept one must not hold a value replaced further down.
         self.value_pattern = whole_words(
-            value for value in self.mapping.strings if not self._is_harmless(value)
+            spelling
+            for value in self.mapping.strings
+            if not self._is_harmless(value)
+            for spelling in (value, _as_in_prose(value))
         )
         for piece in self.reading.pieces:
             if piece.kind == Kind.COMMENT:

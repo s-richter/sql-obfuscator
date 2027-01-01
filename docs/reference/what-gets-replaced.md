@@ -53,6 +53,12 @@ and an animal, for example `frozen_lion`.
   `INSERT INTO Log (Id)`, while `LOG(x)` is kept. A column called `Level` or `Deleted` is
   replaced, while `ISOLATION LEVEL` and `OUTPUT deleted.Id` are kept. `dbo.Format(x)` is
   your function, so `Format` is replaced.
+- **XML methods** (`.value()`, `.query()`, `.nodes()`, `.exist()`, `.modify()`) are kept when
+  their arguments fit, for example `x.value('...', 'int')`. The strings in them are still
+  replaced. If you have a function of your own with one of these names outside `dbo`, a call
+  such as `Sales.exist('a')` looks the same and **its name stays visible**.
+- **`@stmt` and `@params`** are kept where they name the first two arguments of
+  `sp_executesql`. Your own variables with these names are replaced.
 - **A quoted word is a name:** `[Order]` is always replaced. The exceptions are data types
   where a type belongs (`[CustomerId] [int]`), the system schemas and the filegroup
   `[PRIMARY]`, as SSMS writes them.
@@ -185,7 +191,8 @@ marker that goes missing is listed in the response report.
   obfuscated one. They are not restored; the copy of the original in the workspace still
   has them.
 - `--comments keep` leaves them in, except comments that contain one of your names, or a
-  string that is replaced in the script, as a whole word; those still become markers. The ban-list applies to all of them.
+  string that is replaced in the script, as a whole word; those still become markers. The
+  ban-list applies to all of them.
 
 A `--` comment comes back as `/* */` if the LLM put code behind its marker on the same line.
 Otherwise the comment would swallow that code.
@@ -194,7 +201,8 @@ Otherwise the comment would swallow that code.
 
 - Fake names are recognised in any casing, and inside longer names: `IX_Frozen_Lion` becomes
   `IX_Customers`. A plural such as `frozen_lions` is not translated, and is listed.
-- In SQL, a name that needs brackets gets them back even if the LLM dropped them.
+- In SQL, a name that needs brackets gets them back even if the LLM dropped them. Only a
+  string that is nothing but the name stays without: `'Customer Name'`.
 
 ## What stays visible
 

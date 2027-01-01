@@ -6,6 +6,7 @@ So every rule below asks for proof, and none of them is a fallback. The only wor
 their text alone are unquoted reserved words.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -36,6 +37,7 @@ SYSTEM_PROCEDURES = load_word_set("system_procedures")
 CONTEXTUAL_WORDS = load_word_set("contextual")
 
 XML_METHODS = frozenset({"VALUE", "QUERY", "NODES", "EXIST", "MODIFY"})
+_TYPE_IN_STRING = re.compile(r"N?'\s*\[?(\w+)")
 STRUCTURAL_WORDS = FUNCTIONS | TABLE_FUNCTIONS | TYPES | CONTEXTUAL_WORDS | XML_METHODS
 SYSTEM_SCHEMAS = frozenset({"SYS", "INFORMATION_SCHEMA"})
 
@@ -161,11 +163,15 @@ class _Judge:
         word, before = view.upper(i), view.upper(i - 1)
         if before == "@" and view.upper(i - 2) == "@":
             return Rule.SYSTEM if f"@@{word}" in SYSTEM_VARIABLES else None
+        if before == "@" and self._is_executesql_parameter(i):
+            return Rule.SYSTEM
         if before in ("@", "#") or self._is_sqlcmd_variable(i):
             return None
         if word.startswith("$"):
             return Rule.SYSTEM if word in PSEUDO_COLUMNS else None
         if before == ".":
+            if self._is_xml_method(i):
+                return Rule.FUNCTION
             return Rule.SYSTEM if word == "DBO" or self._is_system_object(i) else None
         if all(part in RESERVED for part in word.split()):
             return Rule.RESERVED
@@ -194,6 +200,28 @@ class _Judge:
             return False
         after_result = view.upper(i - 1) == "=" and view.upper(i - 4) in ("EXEC", "EXECUTE")
         return view.upper(i - 1) in ("EXEC", "EXECUTE") or after_result
+
+    def _is_executesql_parameter(self, i: int) -> bool:
+        """``@stmt =`` and ``@params =`` as the first and second argument of ``sp_executesql``.
+
+        Every later argument belongs to the user's own statement.
+        """
+        view = self.view
+        if view.upper(i + 1) != "=":
+            return False
+        if view.upper(i) == "STMT":
+            return self._is_executesql(i - 2)
+        if view.upper(i) != "PARAMS" or view.upper(i - 2) != ",":
+            return False
+        first = i - 3  # the statement: a string, or a variable of two tokens
+        if view.upper(first - 1) == "@":
+            first -= 1
+        if view.upper(first - 1) == "=":
+            first -= 3
+        return self._is_executesql(first - 1)
+
+    def _is_executesql(self, i: int) -> bool:
+        return self.view.bare(i) == "SP_EXECUTESQL" and self._rule(i) is not None
 
     def _is_primary_filegroup(self, i: int) -> bool:
         view = self.view
@@ -272,6 +300,31 @@ class _Judge:
         if word in TABLE_FUNCTIONS:
             return view.upper(i - 1) in ("FROM", "JOIN", "APPLY", "USING", ",")
         return self._starts_expression(i)
+
+    def _is_xml_method(self, i: int) -> bool:
+        """``x.value('path', 'int')``, by its arguments and place.
+
+        The method names are case-sensitive in T-SQL, and always lower-case.
+        """
+        view = self.view
+        word = view.upper(i)
+        if word not in XML_METHODS or view.raw[i] != word.lower() or view.upper(i + 1) != "(":
+            return False
+        if view.bare(i - 2) == "DBO" or not view.upper(i + 2).endswith("'"):
+            return False
+        end = view.closing.get(i + 1)
+        if word == "VALUE":
+            sql_type = _TYPE_IN_STRING.match(view.upper(i + 4))
+            is_type = sql_type is not None and sql_type[1] in TYPES
+            return view.upper(i + 3) == "," and is_type and end == i + 5
+        if end != i + 3:
+            return False
+        if word == "NODES":  # FROM x.nodes('path') AS t(c)
+            alias = end + 2 if view.upper(end + 1) == "AS" else end + 1
+            return view.is_word(alias) and view.upper(alias + 1) == "("
+        if word == "MODIFY":
+            return view.upper(view.name_start(i) - 1) in ("SET", ",")
+        return True
 
     def _is_cte_name(self, i: int) -> bool:
         after = self.view.skip_group(i + 1)

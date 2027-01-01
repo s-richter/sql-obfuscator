@@ -27,7 +27,16 @@ Every word is a name unless one of these rules proves otherwise. Where no rule a
 - its closing parenthesis is followed by `AS (`, which makes it a CTE, or
 - the parentheses hold only table hints (`Log (NOLOCK)`).
 
-XML methods such as `x.value(...)` follow a dot, so they are renamed and reported.
+**XML methods** are kept although they follow a dot, when they are written in lower case, as T-SQL requires, do not directly follow `dbo.`, and their arguments fit:
+
+- `value('...', 'int')`: two strings, the second starting with a data type;
+- `query('...')` and `exist('...')`: one string;
+- `nodes('...')`: one string, then an alias with a column list, as in `AS x(n)`;
+- `modify('...')`: one string, as a target of `SET`.
+
+Any other use is renamed and reported. Known limit: a function of the user's in another schema, `Sales.exist('a')`, looks exactly the same and stays visible.
+
+**`@stmt` and `@params`** are kept as the named first and second argument of `sp_executesql`. A variable with the same name is still renamed: `@stmt = @stmt` becomes `@stmt = @frozen_lion`.
 
 **Type words** are kept in the type positions of record 0009, quoted or not.
 
@@ -77,7 +86,7 @@ Anything unexplained fails the check, whether or not it is in the mapping. The c
 
 ## 3. Kept strings and comments may not contain a name
 
-With `--strings keep` or `--comments keep`, a string or comment that contains a name from the mapping as a whole word, compared case-insensitively, is replaced anyway and listed in the report. A kept comment is also replaced if it contains a string or directive value that is replaced elsewhere: `-- only EMEA` would give away `'EMEA'`. Refusing the script instead would make the setting useless: strings mention a name in up to 15 of the 35 scripts that existed at the time. Strings listed in `keep.txt` are kept regardless.
+With `--strings keep` or `--comments keep`, a string or comment that contains a name from the mapping as a whole word, compared case-insensitively, is replaced anyway and listed in the report. A kept comment is also replaced if it contains a string or directive value that is replaced elsewhere: `-- only EMEA` would give away `'EMEA'`. It is searched for as prose would spell it, so `O'Brien` is found for `'O''Brien'` and `ACME` for `'%ACME%'`. Refusing the script instead would make the setting useless: strings mention a name in up to 15 of the 35 scripts that existed at the time. Strings listed in `keep.txt` are kept regardless.
 
 ## 4. `keep.txt` wins over the mapping
 
@@ -120,7 +129,7 @@ sqlobf map WORKSPACE [--search TEXT] [--as table|csv|json]
 
 - **Casing:** fake names are recognised in any casing and restored in the workspace's spelling.
 - **Derived names:** a fake name is also recognised inside a longer one when an underscore or no letter or digit touches it, so `IX_Frozen_Lion` becomes `IX_Customers`. `frozen_lions` is left alone and listed.
-- **Brackets:** in SQL, a name that needs brackets gets them even if the LLM dropped them, around the whole word if it was derived: `[IX_Customer Name]`. A `.sql` file is SQL throughout. In other files only fenced SQL code is, from milestone 2; prose shows the bare name.
+- **Brackets:** in SQL, a name that needs brackets gets them even if the LLM dropped them, around the whole word if it was derived: `[IX_Customer Name]`. A string that consists only of the name gets none, because it is a value: `'Customer Name'`. Within a longer string they are added, because it may be dynamic SQL. A `.sql` file is SQL throughout. In other files only fenced SQL code is, from milestone 2; prose shows the bare name.
 - **Line comments:** a `--` comment is restored as `--` only if nothing follows its marker on the line. Otherwise it is restored as `/* */`, so it cannot comment out code the LLM put behind it. A `*/` inside such a comment is written `* /`.
 
 Unknown pairs that look like fake names, and markers that went missing, are printed by the command until milestone 2 brings the response report.
@@ -139,6 +148,6 @@ Unknown pairs that look like fake names, and markers that went missing, are prin
 - Known limit: inside a trigger, a table alias called `Deleted` or `Inserted` is kept, because it cannot be told from the trigger's own table.
 - Three tests put words that look structural in place of names and require each to stay a name: one in every name of the T-SQL scripts, one in the statements of `tests/name_positions.txt`, with random words from the shipped lists, and one in the same statements with every pair of words that are neighbours in real T-SQL, because the dangerous names come in pairs. Hand-picked cases had missed several leaks. A new rule or a newly supported statement needs a line in that file.
 - A rule must not trust a neighbour that can itself be a name. `PAGE` after `DATA_COMPRESSION =` is an option only inside the options of an index.
-- Code after a dot, such as XML methods, is hidden more often than necessary.
+- Code after a dot, such as the methods of `geography` or `hierarchyid`, is hidden more often than necessary.
 - Test scripts 46 to 49 and 56 to 59 cover these cases. None has run on SQL Server or Hive.
 - Validation on real scripts is not possible at the moment, so it no longer gates milestone 1; see `docs/milestones.md`.

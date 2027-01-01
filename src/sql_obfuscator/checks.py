@@ -144,11 +144,19 @@ class _LeakCheck:
         if self.result.settings.comments != Comments.KEEP or not self._is_clean(comment):
             return False
         lower = comment.lower()
-        return not any(
-            re.search(rf"(?<!\w){re.escape(value.lower())}(?!\w)", lower)
-            for value in self.mapping.strings
-            if value.lower() in lower and not self._is_harmless(value)
-        )
+        for value in self.mapping.strings:
+            if self._is_harmless(value):
+                continue
+            # A comment mentions '%O''Brien%' as O'Brien.
+            core = value.lower().replace("''", "'")
+            while not (core[0].isalnum() or core[0] == "_"):
+                core = core[1:]
+            while not (core[-1].isalnum() or core[-1] == "_"):
+                core = core[:-1]
+            for spelling in (value.lower(), core):
+                if spelling in lower and re.search(rf"(?<!\w){re.escape(spelling)}(?!\w)", lower):
+                    return False
+        return True
 
     def _is_clean(self, text: str) -> bool:
         """Whether kept text holds no name and nothing that reads as a replacement."""

@@ -1,6 +1,7 @@
 """Obfuscating and restoring a script: decision records 0003, 0004, 0009 and 0010."""
 
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -191,6 +192,21 @@ def test_kept_comments_are_replaced_if_they_contain_a_protected_value():
     assert both_kept.obfuscated == sql
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 'O''Brien' -- ask O'Brien",
+        "SELECT 1 WHERE 1 LIKE '%ACME%' -- only ACME",
+        "SELECT 'EMEA ' -- EMEA",
+    ],
+)
+def test_a_kept_comment_cannot_show_a_value_in_another_spelling(sql: str):
+    result = run(sql, Settings(comments=Comments.KEEP))
+    assert result.obfuscated.endswith("/* c1 */")
+    shown = result.obfuscated.replace("/* c1 */", sql[sql.index("--") :])
+    assert "leak" in {p.check for p in find_problems(replace(result, obfuscated=shown))}
+
+
 # sqlcmd
 
 
@@ -246,8 +262,6 @@ def test_the_report_lists_renamed_words_that_might_be_structural():
 
 
 def tampered(result: Obfuscation, old: str, new: str) -> Obfuscation:
-    from dataclasses import replace
-
     assert old in result.obfuscated
     return replace(result, obfuscated=result.obfuscated.replace(old, new, 1))
 
@@ -375,6 +389,14 @@ def test_restored_text_is_not_read_again():
     result = run("SELECT a, 'see text_001', 'text_001'")
     assert fake in result.obfuscated
     assert deobfuscate(result.obfuscated, result.mapping).text == result.formatted
+
+
+def test_a_name_that_is_a_whole_string_gets_no_brackets():
+    mapping = run("SELECT [Customer Name] FROM t").mapping
+    fake = mapping.names["customer name"].fake
+    restored = deobfuscate(f"SELECT '{fake}', N'{fake}', 'SELECT {fake} FROM t'", mapping)
+    expected = "SELECT 'Customer Name', N'Customer Name', 'SELECT [Customer Name] FROM t'"
+    assert restored.text == expected
 
 
 def test_every_string_token_of_the_output_is_a_placeholder_or_harmless():

@@ -149,6 +149,8 @@ class _Reader:
             return word.replace('"', '""')
         if region in ("comment", "prose"):
             return word
+        if region == "string" and self.text[match.start() - 1] + self.text[match.end()] == "''":
+            return word.replace("'", "''")  # the whole string is the name: a value, not SQL
         never_unquoted = not all(entry.seen_unquoted for entry in renamed)
         needs_quoting = not _REGULAR.fullmatch(word) or word.upper() in RESERVED
         if never_unquoted and needs_quoting:
