@@ -163,6 +163,7 @@ compared token by token with the original, and only these differences are allowe
 - `INT` written as `INTEGER`, `DECIMAL` as `NUMERIC`
 - `AS` added before an alias, and a column in a subquery or CTE given an alias equal to
   its own name (`UserId AS UserId`)
+- a space between a number and a name that touch (`SELECT 1a` becomes `SELECT 1 a`)
 - brackets dropped around a data type (`[int]` written as `INTEGER`)
 - a `--` comment written as a `/* */` comment at the end of its line
 
@@ -183,8 +184,8 @@ marker that goes missing is listed in the response report.
 - `--comments strip` removes comments from the formatted script as well as from the
   obfuscated one. They are not restored; the copy of the original in the workspace still
   has them.
-- `--comments keep` leaves them in, except comments that contain one of your names as a
-  whole word; those still become markers. The ban-list applies to all of them.
+- `--comments keep` leaves them in, except comments that contain one of your names, or a
+  string that is replaced in the script, as a whole word; those still become markers. The ban-list applies to all of them.
 
 A `--` comment comes back as `/* */` if the LLM put code behind its marker on the same line.
 Otherwise the comment would swallow that code.

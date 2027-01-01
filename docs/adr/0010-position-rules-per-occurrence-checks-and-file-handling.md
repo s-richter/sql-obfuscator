@@ -77,7 +77,7 @@ Anything unexplained fails the check, whether or not it is in the mapping. The c
 
 ## 3. Kept strings and comments may not contain a name
 
-With `--strings keep` or `--comments keep`, a string or comment that contains a name from the mapping as a whole word, compared case-insensitively, is replaced anyway and listed in the report. Refusing the script instead would make the setting useless: strings mention a name in up to 15 of the 35 scripts that existed at the time. Strings listed in `keep.txt` are kept regardless.
+With `--strings keep` or `--comments keep`, a string or comment that contains a name from the mapping as a whole word, compared case-insensitively, is replaced anyway and listed in the report. A kept comment is also replaced if it contains a string or directive value that is replaced elsewhere: `-- only EMEA` would give away `'EMEA'`. Refusing the script instead would make the setting useless: strings mention a name in up to 15 of the 35 scripts that existed at the time. Strings listed in `keep.txt` are kept regardless.
 
 ## 4. `keep.txt` wins over the mapping
 
