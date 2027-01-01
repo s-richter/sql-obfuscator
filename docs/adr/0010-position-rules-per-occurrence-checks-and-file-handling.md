@@ -57,10 +57,13 @@ XML methods such as `x.value(...)` follow a dot, so they are renamed and reporte
 | table hints, query hints | in the parentheses after a table, or in `OPTION (...)` |
 | cursor options | between `CURSOR` and `FOR` |
 | `PERSISTED`, `INCLUDE`, `NO ACTION`, `SCHEMABINDING`, `RETURNS`, `AFTER`, `INSTEAD`, index options, `TYPE`, `SEQUENCE`, `SYNONYM`, `ROLE` | in their place in a DDL statement |
+| `WITHIN` | in `WITHIN GROUP (` |
+| `AT TIME ZONE`, `NEXT VALUE FOR` | as the whole phrase |
+| `DATEFIRST`, `LOCK_TIMEOUT` and other options with a value | after `SET`, when a value and not `=` follows |
 
-**Words starting with `$`** (`$action`, `$IDENTITY`) and `@@` variables are kept, because neither can be a user's name. `$1250` is a number, not a name.
+**System words** are kept only if they are on a shipped list: `$action`, `@@ROWCOUNT`, objects after `sys.` and procedures such as `sp_executesql` after `EXEC`. Position alone does not prove them: `DECLARE @@Secret INT` is legal, deployment templates contain `$Name$`, and a table can have the alias `sys`. A system object missing from the list is renamed. `$1250` is a number, not a name.
 
-Evidence: a throwaway classifier applied these rules to the 42 T-SQL scripts. In scripts 46 to 49, read word by word, it kept no name and hid no keyword. In the whole set, the renamed words that look like keywords were checked; one was a real keyword (`TIME` in `WAITFOR TIME`, since added to the table) and one was a limit of the throwaway code (a type after `$(Db)`). The words it *kept* in the older scripts were not read one by one.
+Evidence: a throwaway classifier applied these rules to the 42 T-SQL scripts. In scripts 46 to 49, read word by word, it kept no name and hid no keyword. In the whole set, the renamed words that look like keywords were checked; one was a real keyword (`TIME` in `WAITFOR TIME`, since added to the table) and one was a limit of the throwaway code (a type after `$(Db)`). When the rules were implemented, the distinct non-reserved words kept in all 42 scripts were read through as a list with their counts and one location each, and none was a name. The reserved-word list was compared with Microsoft's page and is identical. The other lists were not checked against a source; a wrong entry there can leak only in a position its rule accepts.
 
 ## 2. The leak check works per occurrence
 

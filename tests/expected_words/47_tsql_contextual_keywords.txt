@@ -1,0 +1,45 @@
+2: CREATE TABLE dbo Plans*
+3: Try* INT NULL
+4: Catch* INT NULL
+5: Target* INT NULL
+6: Source* INT NULL
+7: Level* INT NULL
+8: Day* INT NULL
+9: Next* INT NULL
+10: Matched* INT NULL
+11: Range* INT NULL
+12: Output* INT NULL
+14: GO
+16: CREATE PROCEDURE dbo usp_MergePlans*
+17: Level* INT
+18: Changed* INT OUTPUT
+19: AS
+20: BEGIN
+21: SET NOCOUNT XACT_ABORT ON
+22: SET TRANSACTION ISOLATION LEVEL READ COMMITTED
+24: BEGIN TRY
+25: MERGE dbo Plans* AS Target*
+26: USING dbo NewPlans* AS Source*
+27: ON Target* Level* Source* Level*
+28: WHEN MATCHED AND Source* Matched* THEN
+29: UPDATE SET Target* Day* DATEADD DAY Source* Day* Target* Next* Source* Next*
+30: WHEN NOT MATCHED BY TARGET THEN
+31: INSERT Level* Day* Next* VALUES Source* Level* Source* Day* Source* Next*
+32: WHEN NOT MATCHED BY SOURCE THEN
+33: DELETE
+34: OUTPUT $action inserted Level* deleted Level*
+35: SET Changed* ROWCOUNT
+36: END TRY
+37: BEGIN CATCH
+38: THROW
+39: END CATCH
+41: SELECT p* Try* p* Catch* p* Output*
+42: CASE p* Level* WHEN Matched* THEN ELSE END AS Flag*
+43: SUM p* Day* OVER PARTITION BY p* Target* ORDER BY p* Next*
+44: ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW AS Running*
+45: FROM dbo Plans* AS p*
+46: CROSS APPLY SELECT MAX Next* AS Apply* FROM dbo Plans* AS x*
+47: WHERE Range* BETWEEN AND AND p* Level* Level*
+48: ORDER BY p* Day* OFFSET ROWS FETCH NEXT ROWS ONLY
+49: END
+50: GO
