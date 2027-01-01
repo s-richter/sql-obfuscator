@@ -259,7 +259,7 @@ class _Judge:
         word = view.upper(i)
         if word not in FUNCTIONS | TABLE_FUNCTIONS or view.upper(i + 1) != "(":
             return False
-        if self._is_cte_name(i) or self._is_hint_list(i + 1):
+        if self._is_cte_name(i) or self._is_hinted_table(i):
             return False
         if word in TABLE_FUNCTIONS:
             return view.upper(i - 1) in ("FROM", "JOIN", "APPLY", "USING", ",")
@@ -268,6 +268,10 @@ class _Judge:
     def _is_cte_name(self, i: int) -> bool:
         after = self.view.skip_group(i + 1)
         return self.view.upper(after) == "AS" and self.view.upper(after + 1) == "("
+
+    def _is_hinted_table(self, i: int) -> bool:
+        """``FROM Log (NOLOCK)``, but not ``SELECT LOG(Snapshot)``."""
+        return self._follows_table(i + 1) and self._is_hint_list(i + 1)
 
     def _starts_expression(self, i: int) -> bool:
         before = self.view.last_word(i - 1)
@@ -367,10 +371,13 @@ class _Judge:
 
     def _is_trigger_table(self, i: int) -> bool:
         in_trigger = i in self.clauses.trigger_batches
+        before = self.view.upper(i - 1)
+        is_table = before in ("FROM", "JOIN", "APPLY") or i - 1 in self.clauses.from_commas
         if self.view.upper(i + 1) == ".":
-            return in_trigger or i in self.clauses.output_clauses
-        is_table = self.view.upper(i - 1) in ("FROM", "JOIN", "APPLY")
-        return in_trigger and (is_table or i - 1 in self.clauses.from_commas)
+            # Where a table is expected, a word before a dot is a schema: FROM Deleted.Orders.
+            is_schema = is_table or before in ("INTO", "UPDATE", "MERGE", "TABLE", "EXEC")
+            return i in self.clauses.output_clauses or (in_trigger and not is_schema)
+        return in_trigger and is_table
 
     def _is_type_size(self, i: int) -> bool:
         view = self.view

@@ -33,6 +33,9 @@ _AFTER_PERSISTED = frozenset(
     ["", ",", ")", ";", "NOT", "NULL", "CONSTRAINT", "PRIMARY KEY", "PRIMARY", "UNIQUE", "CHECK"]
     + ["FOREIGN KEY", "FOREIGN", "REFERENCES", "GO"]
 )
+_TABLE_CONSTRAINT_STARTERS = frozenset(
+    ["CONSTRAINT", "INDEX", "PRIMARY", "UNIQUE", "FOREIGN", "CHECK", "DEFAULT"]
+)
 _MODULE_KINDS = {
     "PROC": "procedure",
     "PROCEDURE": "procedure",
@@ -165,9 +168,9 @@ def _read_variables(view: ScriptView, i: int, clauses: Clauses) -> None:
             type_at += 1
         clauses.type_slots.add(type_at)
         end = _skip_to_next_item(view, type_at + 1)
-        clauses.output_parameters.update(
-            j for j in range(type_at + 1, end) if view.upper(j) in ("OUTPUT", "OUT")
-        )
+        # Only the last word of the parameter: a table variable can have a column Output.
+        if view.upper(end - 1) in ("OUTPUT", "OUT") and end - 1 > type_at:
+            clauses.output_parameters.add(end - 1)
         if view.upper(end) != ",":
             return
         i = end + 1
@@ -221,13 +224,18 @@ def _read_columns(view: ScriptView, i: int, clauses: Clauses) -> None:
 
 def _read_column(view: ScriptView, i: int, clauses: Clauses) -> None:
     """The column definition, if any, that starts at ``i``."""
-    if not view.is_word(i):
+    if not view.is_word(i) or _starts_table_constraint(view, i):
         return
     if view.upper(i + 1) == "AS":
         clauses.computed_columns.add(i + 1)
         _find_persisted(view, i + 2, clauses)
     else:
         clauses.type_slots.add(i + 1)
+
+
+def _starts_table_constraint(view: ScriptView, i: int) -> bool:
+    """``CONSTRAINT name ...``, ``INDEX name ...`` or ``PRIMARY KEY ...`` in place of a column."""
+    return not view.is_quoted(i) and view.upper(i).split()[0] in _TABLE_CONSTRAINT_STARTERS
 
 
 def _find_persisted(view: ScriptView, i: int, clauses: Clauses) -> None:
@@ -326,9 +334,11 @@ def _merge(view: ScriptView, i: int, clauses: Clauses) -> None:
     for j in range(i + 1, len(view)):
         if view.upper(j) == ";" or j in view.go_separators:
             return
-        is_using = view.upper(j) == "USING" and view.parent[j] == level
-        # In "MERGE t Using USING s" and "MERGE t AS Using USING s" the first one is an alias.
-        if is_using and view.upper(j - 1) != "AS" and view.upper(j + 1) != "USING":
+        if view.upper(j) != "USING" or view.parent[j] != level:
+            continue
+        # The target can be called Using as well: "MERGE INTO Using.Using AS Using USING s".
+        is_target = view.upper(j - 1) in ("MERGE", "INTO", ".", "AS")
+        if not is_target and view.upper(j + 1) not in (".", "AS", "USING"):
             clauses.keywords.add(j)
             return
 

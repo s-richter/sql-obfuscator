@@ -136,6 +136,8 @@ Unknown pairs that look like fake names, and markers that went missing, are prin
 ## Consequences
 
 - The contextual table is the part most likely to be incomplete. A missing entry hides a keyword and is listed in the report; it does not leak.
+- Known limit: inside a trigger, a table alias called `Deleted` or `Inserted` is kept, because it cannot be told from the trigger's own table.
+- A test replaces every name in the T-SQL scripts with words that look structural and requires each to stay a name. Hand-picked cases had missed three leaks that it finds.
 - Code after a dot, such as XML methods, is hidden more often than necessary.
 - Test scripts 46 to 49 and 56 to 59 cover these cases. None has run on SQL Server or Hive.
 - Validation on real scripts is not possible at the moment, so it no longer gates milestone 1; see `docs/milestones.md`.

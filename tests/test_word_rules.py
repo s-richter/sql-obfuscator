@@ -1,8 +1,10 @@
 """Which words are names and which are kept: decision record 0010, section 1."""
 
+from functools import cache
 from pathlib import Path
 
 import pytest
+from sqlglot.tokens import Token
 
 from sql_obfuscator.tokens import Dialect, source_text, tokenize
 from sql_obfuscator.word_rules import Rule, classify
@@ -56,6 +58,11 @@ def test_every_word_of_the_script_is_judged_as_listed_by_hand(expected: Path):
         ("WITH x AS (SELECT 1 AS a), Rank (b) AS (SELECT 2) SELECT 1", ["x", "a", "Rank", "b"]),
         ("SELECT dbo.Format(1)", ["Format"]),
         ("SELECT 1 FROM t AS Rank (a)", ["t", "Rank", "a"]),
+        # A column named like a table hint does not turn a function into a table.
+        ("SELECT LOG(Snapshot) FROM t", ["Snapshot", "t"]),
+        ("SELECT ABS(Nowait), MAX(Snapshot) FROM t", ["Nowait", "Snapshot", "t"]),
+        ("SELECT 1 FROM t WHERE LEN(Snapshot) > 1", ["t", "Snapshot"]),
+        ("SELECT 1 FROM t JOIN Log (NOLOCK) ON 1 = 1", ["t", "Log"]),
         # Keywords used as names.
         ("SELECT CASE x WHEN Matched THEN 1 END", ["x", "Matched"]),
         ("SELECT a FROM t GROUP BY Target", ["a", "t", "Target"]),
@@ -75,10 +82,31 @@ def test_every_word_of_the_script_is_judged_as_listed_by_hand(expected: Path):
         ("SELECT @@Secret", ["Secret"]),
         ("SELECT sys.Secret, $Secret FROM t AS sys", ["Secret", "$Secret", "t"]),
         ("EXEC sp_Secret", ["sp_Secret"]),
+        ("DECLARE @t TABLE (Output INT, Out INT)", ["t", "Output", "Out"]),
+        ("CREATE PROC p @a INT = 1 OUTPUT, @b INT OUT AS SELECT 1", ["p", "a", "b"]),
+        ("MERGE INTO Using.Using AS Using USING s ON 1 = 1", ["Using", "Using", "Using", "s"]),
+        ("MERGE Using USING (SELECT 1 AS a) AS s ON 1 = 1", ["Using", "a", "s"]),
+        (
+            "CREATE TRIGGER r ON t AFTER DELETE AS INSERT INTO Deleted.Log SELECT 1 FROM deleted",
+            ["r", "t", "Deleted", "Log"],
+        ),
         # Type words used as names.
         ("SELECT Date, [int] FROM t", ["Date", "[int]", "t"]),
         ("CREATE TABLE t (Date DATE, [date] [date], Text TEXT)", ["t", "Date", "[date]", "Text"]),
         ("DECLARE @Date DATE, @Money AS MONEY", ["Date", "Money"]),
+        # A constraint or index in a column list is not a column with a type.
+        ("CREATE TABLE t (a INT, CONSTRAINT [date] PRIMARY KEY (a))", ["t", "a", "[date]", "a"]),
+        ("CREATE TABLE t (a INT, CONSTRAINT Date UNIQUE (a))", ["t", "a", "Date", "a"]),
+        ("CREATE TABLE t (CONSTRAINT [int] CHECK (a > 1), a INT)", ["t", "[int]", "a", "a"]),
+        ("CREATE TABLE t (a INT CONSTRAINT [date] DEFAULT 1)", ["t", "a", "[date]"]),
+        ("CREATE TABLE t (a INT, INDEX [date] (a))", ["t", "a", "[date]", "a"]),
+        ("DECLARE @t TABLE (a INT, INDEX Time (a))", ["t", "a", "Time", "a"]),
+        ("ALTER TABLE t ADD CONSTRAINT [date] UNIQUE (a)", ["t", "[date]", "a"]),
+        ("ALTER TABLE t ADD a INT, CONSTRAINT Date UNIQUE (a)", ["t", "a", "Date", "a"]),
+        ("ALTER TABLE t WITH CHECK ADD CONSTRAINT [xml] CHECK (a > 1)", ["t", "[xml]", "a"]),
+        ("ALTER TABLE t ADD INDEX [date] (a)", ["t", "[date]", "a"]),
+        ("ALTER TABLE t DROP CONSTRAINT [date]", ["t", "[date]"]),
+        ("CREATE TABLE t ([constraint] [date], [index] INT)", ["t", "[constraint]", "[index]"]),
         # Quoted words.
         ("SELECT [Order], [Select] FROM [Group]", ["[Order]", "[Select]", "[Group]"]),
         ("SELECT a FROM t JOIN u ON [Primary] = 1", ["a", "t", "u", "[Primary]"]),
@@ -175,3 +203,54 @@ def test_every_word_token_is_judged_exactly_once(script: Script):
         is_value = text[0].isdigit() or text[-1] == "'"
         is_money = text[0] == "$" and text[1:].isdigit()
         assert is_value or is_money or not any(c.isalnum() for c in text), text
+
+
+@cache
+def _names_of_all_scripts() -> list[tuple[Script, str, list[Token]]]:
+    result = []
+    for script in all_scripts():
+        if script.dialect == Dialect.TSQL:
+            sql = script.sql
+            tokens = tokenize(sql, script.dialect)
+            names = [tokens[word.index] for word in classify(sql, tokens) if word.rule is None]
+            result.append((script, sql, names))
+    return result
+
+
+@pytest.mark.parametrize(
+    "disguise",
+    ["Date", "Log", "Rank", "Deleted", "Inserted", "Level", "Target", "Output", "Snapshot", "Day"]
+    + ["Matched", "Next", "Rows", "Time", "Type", "Max", "Path", "Nocount", "Throw", "Apply"]
+    + ["Nolock", "Persisted", "Include", "Using", "Partition", "Try", "Catch", "String_Split"]
+    + ["[date]", "[int]", "[Log]", "[Order]", "[Primary]", "[Select]"],
+)
+def test_a_name_stays_a_name_when_it_looks_structural(disguise: str):
+    """Every name of every script in turn looks like a keyword, type or function.
+
+    ``Go`` is not tried: alone on a line, SSMS and sqlcmd read it as the batch separator too.
+    Script 33 is a trigger with table aliases. An alias ``Deleted`` cannot be told from the
+    trigger's own table ``deleted`` there, which is a known limit.
+    """
+    leaks = []
+    for script, sql, names in _names_of_all_scripts():
+        if disguise in ("Deleted", "Inserted") and script.path.name.startswith("33"):
+            continue
+        parts, starts, position, length = [], set(), 0, 0
+        for token in names:
+            # Names cannot be quoted after a sigil or in $(variable).
+            after_sigil = sql[token.start - 1 : token.start] in ("@", "#")
+            after_sigil = after_sigil or sql[token.start - 2 : token.start] == "$("
+            new = disguise.strip("[]") if after_sigil else disguise
+            between = sql[position : token.start]
+            starts.add(length + len(between))
+            parts += [between, new]
+            length += len(between) + len(new)
+            position = token.end + 1
+        disguised = "".join(parts) + sql[position:]
+        tokens = tokenize(disguised, script.dialect)
+        for word in classify(disguised, tokens):
+            start = tokens[word.index].start
+            if word.rule and start in starts:
+                line = disguised.count("\n", 0, start)
+                leaks.append(f"{script.path.name[:2]} {word.rule}: {disguised.splitlines()[line]}")
+    assert not leaks, f"{len(leaks)} kept, such as {leaks[:12]}"
