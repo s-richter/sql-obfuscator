@@ -112,7 +112,7 @@ def test_ntext_and_text_have_equal_asts_and_token_type_sequences():
 
 
 def test_hive_hint_is_a_single_token_that_hides_a_name():
-    """Hazard for milestone 2: a name inside a hint is not a name token."""
+    """Hazard for milestone 3: a name inside a hint is not a name token."""
     tokens = tokenize("SELECT /*+ MAPJOIN(b) */ a.x FROM a JOIN b ON a.k = b.k", Dialect.HIVE)
     hints = [t for t in tokens if t.token_type == TokenType.HINT]
     assert len(hints) == 1
@@ -127,3 +127,37 @@ def test_tsql_money_value_is_split_into_a_name_and_a_number():
         (TokenType.DOT, "."),
         (TokenType.NUMBER, "75"),
     ]
+
+
+@pytest.mark.parametrize("sql", ["INSERT INTO Log (Id) VALUES (1)", "SELECT LOG(Id) FROM t"])
+def test_a_table_and_a_function_called_log_have_the_same_token_type(sql: str):
+    """ADR 0010: only the position tells the user's table from the built-in function."""
+    log = next(t for t in tokenize(sql, Dialect.TSQL) if t.text.upper() == "LOG")
+    assert log.token_type == TokenType.VAR
+
+
+def test_a_bracketed_type_is_tokenized_as_a_quoted_name():
+    """ADR 0010: SSMS writes `[int]`, which looks like a name to the tokenizer."""
+    tokens = tokenize("[CustomerId] [int]", Dialect.TSQL)
+    assert [t.token_type for t in tokens] == [TokenType.IDENTIFIER, TokenType.IDENTIFIER]
+
+
+def test_formatting_drops_the_brackets_around_a_type():
+    """ADR 0010: a permitted difference, or no SSMS table script could be formatted."""
+    assert _format("CREATE TABLE t ([Id] [int] NULL, [Note] [nvarchar](max) NULL)") == (
+        "CREATE TABLE t ([Id] INTEGER NULL, [Note] NVARCHAR(MAX) NULL)"
+    )
+
+
+def test_sqlcmd_variable_is_split_when_bare_and_whole_when_bracketed():
+    """ADR 0010: `$(Db)` exposes the variable name; `[$(Db)]` is one quoted name."""
+    bare = tokenize("$(Db)", Dialect.TSQL)
+    assert [t.text for t in bare] == ["$", "(", "Db", ")"]
+    bracketed = tokenize("[$(Db)]", Dialect.TSQL)
+    assert [(t.token_type, t.text) for t in bracketed] == [(TokenType.IDENTIFIER, "$(Db)")]
+
+
+def test_hive_variable_name_is_its_own_token():
+    """ADR 0010: hazard for milestone 3."""
+    tokens = tokenize("${hivevar:db}", Dialect.HIVE)
+    assert [t.text for t in tokens] == ["$", "{", "hivevar", ":", "db", "}"]

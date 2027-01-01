@@ -1,5 +1,6 @@
 """The SQL test scripts are sound and the tokenizer reads every one of them faithfully."""
 
+import pytest
 from sqlglot.tokens import TokenType
 
 from sql_obfuscator.tokens import Dialect, source_text, tokenize
@@ -17,6 +18,22 @@ def test_every_script_is_described_in_the_overview():
     overview = (SCRIPTS_DIR / "README.md").read_text(encoding="utf-8")
     missing = [s.path.name for s in all_scripts() if f"`{s.path.name}`" not in overview]
     assert not missing, f"add these scripts to tests/scripts/README.md: {missing}"
+
+
+@pytest.mark.parametrize(
+    ("name", "encoding", "expected"),
+    [
+        ("49_tsql_ssms_procedure_utf16.sql", "utf-16", "N'Łódź'"),
+        ("56_tsql_windows_1252.sql", "cp1252", "k.Größe"),
+    ],
+)
+def test_scripts_in_other_encodings_stay_in_them(name: str, encoding: str, expected: str):
+    """An editor or git could silently convert them to UTF-8 and remove the case they test."""
+    data = (SCRIPTS_DIR / "tsql" / name).read_bytes()
+    with pytest.raises(UnicodeDecodeError):
+        data.decode("utf-8")
+    assert expected in data.decode(encoding)
+    assert "\r\n" in data.decode(encoding)
 
 
 def test_script_tokenizes_without_swallowed_regions(script: Script):
