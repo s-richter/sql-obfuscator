@@ -205,7 +205,9 @@ class _Judge:
 
     def _follows_filegroup_keyword(self, i: int) -> bool:
         before = self.view.upper(i - 1)
-        return before == "TEXTIMAGE_ON" or (before == "ON" and self.view.upper(i - 2) == ")")
+        if before == "TEXTIMAGE_ON":  # can also be a column, with [PRIMARY] as its alias
+            return self._is_textimage_on(i - 1)
+        return before == "ON" and self.view.upper(i - 2) == ")"
 
     def _is_sqlcmd_variable(self, i: int) -> bool:
         return self.view.upper(i - 1) == "(" and self.view.upper(i - 2) == "$"
@@ -322,7 +324,8 @@ class _Judge:
             no_statement = EXPRESSION_STARTERS | {"AS", "EXEC", "EXECUTE"}
             return before == "ELSE" or view.last_word(i - 1) not in no_statement
         stands_alone = following in ("", ";", "END") or i + 1 in view.go_separators
-        return stands_alone and before in (";", "BEGIN", "CATCH")
+        in_catch = before == "CATCH" and view.upper(i - 2) == "BEGIN"
+        return stands_alone and (before in (";", "BEGIN") or in_catch)
 
     def _follows_waitfor(self, i: int) -> bool:
         return self.view.upper(i - 1) == "WAITFOR"
@@ -371,7 +374,7 @@ class _Judge:
         return view.upper(i - 1) == "FETCH" and followed
 
     def _is_output(self, i: int) -> bool:
-        return starts_output_clause(self.view, i) or self._is_output_parameter(i)
+        return starts_output_clause(self.view, i, self.clauses) or self._is_output_parameter(i)
 
     def _is_output_parameter(self, i: int) -> bool:
         return i in self.clauses.output_parameters

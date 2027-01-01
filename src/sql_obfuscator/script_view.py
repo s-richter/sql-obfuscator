@@ -24,11 +24,19 @@ def unquoted(text: str) -> str:
     return text[1:-1].replace(closing * 2, closing)
 
 
+def _normalized(text: str) -> str:
+    """``text`` in upper case, with the white space inside ``ORDER  BY`` reduced to one space.
+
+    White space inside quotes is part of the name and stays.
+    """
+    return text.upper() if text[0] in QUOTE_PAIRS else " ".join(text.upper().split())
+
+
 class ScriptView:
     def __init__(self, sql: str, tokens: list[Token]) -> None:
         self.tokens = tokens
         self.raw = [source_text(sql, token) for token in tokens]
-        self._upper = [" ".join(text.upper().split()) for text in self.raw]
+        self._upper = [_normalized(text) for text in self.raw]
         self.go_separators = frozenset(
             i for i, word in enumerate(self._upper) if word == "GO" and self._alone_on_line(sql, i)
         )

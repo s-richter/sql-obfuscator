@@ -81,8 +81,13 @@ def find_clauses(view: ScriptView) -> Clauses:
     return clauses
 
 
-def starts_output_clause(view: ScriptView, i: int) -> bool:
-    """``OUTPUT`` before ``inserted.``, ``deleted.`` or ``$action``."""
+def starts_output_clause(view: ScriptView, i: int, clauses: Clauses) -> bool:
+    """``OUTPUT`` before ``inserted.``, ``deleted.`` or ``$action``.
+
+    Not a column or variable called Output whose type is in a schema called Deleted.
+    """
+    if view.upper(i - 1) in ("@", "#", ".") or i + 1 in clauses.type_slots:
+        return False
     following = view.upper(i + 1)
     if following == "$ACTION":
         return True
@@ -321,7 +326,7 @@ def _exec(view: ScriptView, i: int, clauses: Clauses) -> None:
 
 
 def _output(view: ScriptView, i: int, clauses: Clauses) -> None:
-    if not starts_output_clause(view, i):
+    if not starts_output_clause(view, i, clauses):
         return
     i += 1
     while i < len(view) and view.upper(i) != ";" and i not in view.go_separators:
