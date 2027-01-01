@@ -1,13 +1,15 @@
 """Which words are names and which are kept: decision record 0010, section 1."""
 
 from functools import cache
+from importlib.resources import files
 from pathlib import Path
+from random import Random
 
 import pytest
 from sqlglot.tokens import Token
 
 from sql_obfuscator.tokens import Dialect, source_text, tokenize
-from sql_obfuscator.word_rules import Rule, classify
+from sql_obfuscator.word_rules import RESERVED, Rule, classify
 from tests.conftest import Script, all_scripts
 
 EXPECTED_DIR = Path(__file__).parent / "expected_words"
@@ -63,6 +65,17 @@ def test_every_word_of_the_script_is_judged_as_listed_by_hand(expected: Path):
         ("SELECT ABS(Nowait), MAX(Snapshot) FROM t", ["Nowait", "Snapshot", "t"]),
         ("SELECT 1 FROM t WHERE LEN(Snapshot) > 1", ["t", "Snapshot"]),
         ("SELECT 1 FROM t JOIN Log (NOLOCK) ON 1 = 1", ["t", "Log"]),
+        ("INSERT TOP (5) Log (Id) SELECT 1", ["Log", "Id"]),
+        # Rules that look at a neighbour which can be a name itself.
+        ("SELECT a FROM t WHERE Data_Compression = Page", ["a", "t", "Data_Compression", "Page"]),
+        ("INSERT INTO Datepart (Day, Month) VALUES (1, 2)", ["Datepart", "Day", "Month"]),
+        ("EXEC Throw 1", ["Throw"]),
+        ("CREATE TABLE Parse (a INT, b AS Date)", ["Parse", "a", "b", "Date"]),
+        ("ALTER TABLE t ADD CONSTRAINT c DEFAULT (1) FOR Json", ["t", "c", "Json"]),
+        (
+            "CREATE TRIGGER r ON Deleted.Log AFTER DELETE AS SELECT 1 FROM deleted",
+            ["r", "Deleted", "Log"],
+        ),
         # Keywords used as names.
         ("SELECT CASE x WHEN Matched THEN 1 END", ["x", "Matched"]),
         ("SELECT a FROM t GROUP BY Target", ["a", "t", "Target"]),
@@ -94,6 +107,9 @@ def test_every_word_of_the_script_is_judged_as_listed_by_hand(expected: Path):
         ("SELECT Date, [int] FROM t", ["Date", "[int]", "t"]),
         ("CREATE TABLE t (Date DATE, [date] [date], Text TEXT)", ["t", "Date", "[date]", "Text"]),
         ("DECLARE @Date DATE, @Money AS MONEY", ["Date", "Money"]),
+        ("DECLARE @x [date].[CustomerType]", ["x", "[date]", "[CustomerType]"]),
+        ("CREATE TABLE t (x Date.CustomerType)", ["t", "x", "Date", "CustomerType"]),
+        ("SELECT CAST(a AS Date.CustomerType)", ["a", "Date", "CustomerType"]),
         # A constraint or index in a column list is not a column with a type.
         ("CREATE TABLE t (a INT, CONSTRAINT [date] PRIMARY KEY (a))", ["t", "a", "[date]", "a"]),
         ("CREATE TABLE t (a INT, CONSTRAINT Date UNIQUE (a))", ["t", "a", "Date", "a"]),
@@ -129,6 +145,7 @@ def test_a_word_in_the_position_of_a_name_is_a_name(sql: str, names: list[str]):
         "SELECT 1 FROM STRING_SPLIT('a,b', ',')",
         "SELECT 1 FROM OPENJSON('[]')",
         "SELECT CAST(1 AS INT), TRY_CAST(1 AS [nvarchar](max)), CONVERT(DATE, '', 112)",
+        "SELECT PARSE('1' AS INT), TRY_PARSE('1' AS DATE)",
         "SELECT DATEADD(DAY, 1, GETDATE()), DATEDIFF(minute, '', '')",
         "BEGIN TRY SELECT 1 END TRY BEGIN CATCH THROW END CATCH",
         "IF 1 = 1 THROW 50001, 'x', 1",
@@ -142,6 +159,7 @@ def test_a_word_in_the_position_of_a_name_is_a_name(sql: str, names: list[str]):
         "SELECT 1 FOR JSON PATH",
         "SELECT 1 FOR XML PATH(''), TYPE",
         "SELECT @@ROWCOUNT, $IDENTITY, $1250.75",
+        "SELECT 1 FOR XML AUTO, ELEMENTS",
         "SELECT 1 OPTION (RECOMPILE, MAXDOP 1)",
         "SELECT 1 FROM sys.tables WITH (NOLOCK)",
         "SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS",
@@ -254,3 +272,46 @@ def test_a_name_stays_a_name_when_it_looks_structural(disguise: str):
                 line = disguised.count("\n", 0, start)
                 leaks.append(f"{script.path.name[:2]} {word.rule}: {disguised.splitlines()[line]}")
     assert not leaks, f"{len(leaks)} kept, such as {leaks[:12]}"
+
+
+NAME_POSITIONS = (Path(__file__).parent / "name_positions.txt").read_text("utf-8").splitlines()
+"""T-SQL statements, one per line, with ``~`` wherever a user's name stands."""
+
+
+def _structural_words() -> list[str]:
+    """Every word of the shipped lists that a user could also choose as a name."""
+    lists = files("sql_obfuscator.wordlists").iterdir()
+    words = {
+        word
+        for path in lists
+        if path.name.endswith(".txt") and path.stem not in ("adjectives", "animals")
+        for word in path.read_text("utf-8").split()
+        # System procedures and schemas are known by their name alone.
+        if word.replace("_", "").isalnum() and not word.startswith(("SP_", "XP_"))
+    }
+    return sorted(words - {"DBO", "SYS", "INFORMATION_SCHEMA"})
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_a_name_position_is_recognised_whatever_word_stands_there(seed: int):
+    """Random structural words in every name position, including next to each other."""
+    random = Random(seed)
+    quotable = _structural_words()
+    plain = [word for word in quotable if word not in RESERVED]
+    leaks = []
+    for statement in NAME_POSITIONS * 10:
+        sql, starts = "", set()
+        for i, part in enumerate(statement.split("~")):
+            if i:
+                starts.add(len(sql))
+                quoted = not sql.endswith(("@", "#")) and random.random() < 0.4
+                word = random.choice(quotable if quoted else plain).title()
+                sql += f"[{word}]" if quoted else word
+            sql += part
+        tokens = tokenize(sql, Dialect.TSQL)
+        for word in classify(sql, tokens):
+            token = tokens[word.index]
+            # ON [Primary] is the filegroup, whoever wrote it.
+            if word.rule not in (None, Rule.FILEGROUP) and token.start in starts:
+                leaks.append(f"{source_text(sql, token)} ({word.rule}) in {sql}")
+    assert not leaks, f"{len(leaks)} names kept, such as {leaks[:5]}"

@@ -36,6 +36,7 @@ _AFTER_PERSISTED = frozenset(
 _TABLE_CONSTRAINT_STARTERS = frozenset(
     ["CONSTRAINT", "INDEX", "PRIMARY", "UNIQUE", "FOREIGN", "CHECK", "DEFAULT"]
 )
+_FOR_MODES = frozenset(["PATH", "AUTO", "RAW", "EXPLICIT"])
 _MODULE_KINDS = {
     "PROC": "procedure",
     "PROCEDURE": "procedure",
@@ -53,6 +54,7 @@ class Clauses:
     """The ``AS`` of each computed column."""
     persisted: set[int] = field(default_factory=set)
     output_parameters: set[int] = field(default_factory=set)
+    """``OUTPUT``, ``OUT`` or ``READONLY`` behind a parameter or an argument."""
     join_conditions: set[int] = field(default_factory=set)
     """Each ``ON`` that belongs to a ``JOIN`` or ``MERGE``."""
     from_commas: set[int] = field(default_factory=set)
@@ -169,7 +171,7 @@ def _read_variables(view: ScriptView, i: int, clauses: Clauses) -> None:
         clauses.type_slots.add(type_at)
         end = _skip_to_next_item(view, type_at + 1)
         # Only the last word of the parameter: a table variable can have a column Output.
-        if view.upper(end - 1) in ("OUTPUT", "OUT") and end - 1 > type_at:
+        if view.upper(end - 1) in ("OUTPUT", "OUT", "READONLY") and end - 1 > type_at:
             clauses.output_parameters.add(end - 1)
         if view.upper(end) != ",":
             return
@@ -284,6 +286,8 @@ def _function(view: ScriptView, i: int, clauses: Clauses) -> None:
 
 
 def _top(view: ScriptView, i: int, clauses: Clauses) -> None:
+    if view.upper(i - 1) not in ("SELECT", "DISTINCT", "ALL"):
+        return  # INSERT TOP (5) Log (Id): a table follows, not an expression
     end = view.skip_group(i + 1)
     if view.upper(i + 1) == "@":
         end = i + 3
@@ -397,8 +401,11 @@ def _find_rows(view: ScriptView, start: int) -> int | None:
 
 
 def _for(view: ScriptView, i: int, clauses: Clauses) -> None:
-    """``FOR XML`` or ``FOR JSON`` with its options."""
-    if view.upper(i + 1) not in ("XML", "JSON") or view.upper(i + 2) in ("IN", "."):
+    """``FOR XML`` or ``FOR JSON`` with its mode and options.
+
+    The mode is required. Without it the word is a name: ``DEFAULT (1) FOR Json``.
+    """
+    if view.upper(i + 1) not in ("XML", "JSON") or view.upper(i + 2) not in _FOR_MODES:
         return
     clauses.keywords.add(i + 1)
     i += 2

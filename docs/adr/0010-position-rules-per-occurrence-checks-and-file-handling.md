@@ -137,7 +137,8 @@ Unknown pairs that look like fake names, and markers that went missing, are prin
 
 - The contextual table is the part most likely to be incomplete. A missing entry hides a keyword and is listed in the report; it does not leak.
 - Known limit: inside a trigger, a table alias called `Deleted` or `Inserted` is kept, because it cannot be told from the trigger's own table.
-- A test replaces every name in the T-SQL scripts with words that look structural and requires each to stay a name. Hand-picked cases had missed three leaks that it finds.
+- Two tests put words that look structural in place of names and require each to stay a name: one in every name of the T-SQL scripts, one in the statements of `tests/name_positions.txt`, with random words from the shipped lists. Hand-picked cases had missed several leaks. A new rule or a newly supported statement needs a line in that file.
+- A rule must not trust a neighbour that can itself be a name. `PAGE` after `DATA_COMPRESSION =` is an option only inside the options of an index.
 - Code after a dot, such as XML methods, is hidden more often than necessary.
 - Test scripts 46 to 49 and 56 to 59 cover these cases. None has run on SQL Server or Hive.
 - Validation on real scripts is not possible at the moment, so it no longer gates milestone 1; see `docs/milestones.md`.

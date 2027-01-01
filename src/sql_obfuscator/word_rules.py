@@ -110,6 +110,7 @@ class _Judge:
             "LAST": self._is_fetch_direction,
             "OUTPUT": self._is_output,
             "OUT": self._is_output_parameter,
+            "READONLY": self._is_output_parameter,
             "INSERTED": self._is_trigger_table,
             "DELETED": self._is_trigger_table,
             "MAX": self._is_type_size,
@@ -212,6 +213,8 @@ class _Judge:
     # Type positions (record 0009, section 2)
 
     def _is_type(self, i: int) -> bool:
+        if self.view.upper(i + 1) == ".":  # the schema of a user-defined type
+            return False
         # A quoted word is a type only as a whole: [Text Table] is a name.
         bare = self.view.bare(i)
         parts = [bare] if self.view.is_quoted(i) else bare.split()
@@ -228,8 +231,11 @@ class _Judge:
         )
 
     def _is_cast_target(self, i: int) -> bool:
-        call = self.view.upper(self.view.parent[i] - 1) if self._is_in_parentheses(i) else ""
-        return self.view.upper(i - 1) == "AS" and call in ("CAST", "TRY_CAST", "PARSE", "TRY_PARSE")
+        if self.view.upper(i - 1) != "AS" or not self._is_in_parentheses(i):
+            return False
+        call = self.view.parent[i] - 1
+        is_cast = self.view.upper(call) in ("CAST", "TRY_CAST", "PARSE", "TRY_PARSE")
+        return is_cast and self._is_function(call)
 
     def _is_convert_target(self, i: int) -> bool:
         return self.view.upper(i - 1) == "(" and self.view.upper(i - 2) in (
@@ -313,7 +319,8 @@ class _Judge:
         view = self.view
         before, following = view.upper(i - 1), view.upper(i + 1)
         if view.is_number(i + 1) or following == "@":
-            return before == "ELSE" or view.last_word(i - 1) not in EXPRESSION_STARTERS | {"AS"}
+            no_statement = EXPRESSION_STARTERS | {"AS", "EXEC", "EXECUTE"}
+            return before == "ELSE" or view.last_word(i - 1) not in no_statement
         stands_alone = following in ("", ";", "END") or i + 1 in view.go_separators
         return stands_alone and before in (";", "BEGIN", "CATCH")
 
@@ -376,6 +383,7 @@ class _Judge:
         if self.view.upper(i + 1) == ".":
             # Where a table is expected, a word before a dot is a schema: FROM Deleted.Orders.
             is_schema = is_table or before in ("INTO", "UPDATE", "MERGE", "TABLE", "EXEC")
+            is_schema = is_schema or i in self.clauses.module_headers
             return i in self.clauses.output_clauses or (in_trigger and not is_schema)
         return in_trigger and is_table
 
@@ -433,7 +441,7 @@ class _Judge:
             view.upper(i) in DATE_PARTS
             and view.upper(i - 1) == "("
             and view.upper(i - 2) in DATE_FUNCTIONS
-            and view.upper(i - 3) != "."
+            and self._is_function(i - 2)
             and view.upper(i + 1) == ","
         )
 
@@ -479,7 +487,9 @@ class _Judge:
         view = self.view
         word = view.upper(i)
         if word in INDEX_OPTION_VALUES:
-            return view.upper(i - 1) == "=" and view.upper(i - 2) == "DATA_COMPRESSION"
+            option = view.upper(i - 2)
+            is_value = view.upper(i - 1) == "=" and option == "DATA_COMPRESSION"
+            return is_value and self._is_index_option(i - 2)
         if word not in INDEX_OPTIONS or view.upper(i + 1) != "=" or not self._is_in_parentheses(i):
             return False
         return view.upper(view.parent[i] - 1) == "WITH" and view.upper(i - 1) in ("(", ",")
