@@ -29,8 +29,6 @@ is checked against it. The page on milestone 0 in `docs/history/` shows the earl
   literals scripts. Scientific-notation, hexadecimal and money values are settled then too.
 - Multi-user and auto-update details: milestone 7. Originals come from files only, never
   from a live database; multi-user means a central server holding workspaces.
-- Formatting the `Total = SUM(x)` alias form: not permitted until a script needs it
-  (decision record 0009). Such statements stay as written.
 
 ## Checks every obfuscation must pass
 

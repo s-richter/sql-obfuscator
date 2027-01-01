@@ -161,21 +161,18 @@ These are settled when milestone 3 is built, and this page will be updated then:
 
 The formatted script is the original with its layout tidied. Plain statements (`SELECT`,
 `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE TABLE`, `CREATE VIEW`, `CREATE INDEX`) are
-pretty-printed; procedural code is left as written. Every pretty-printed statement is
-compared token by token with the original, and only these differences are allowed:
+pretty-printed; procedural code is left as written. Only the layout changes:
 
-- whitespace and line breaks
-- the letter case of keywords, built-in functions and data types
-- `INT` written as `INTEGER`, `DECIMAL` as `NUMERIC`
-- `AS` added before an alias, and a column in a subquery or CTE given an alias equal to
-  its own name (`UserId AS UserId`)
-- a space between a number and a name that touch (`SELECT 1a` becomes `SELECT 1 a`)
-- brackets dropped around a data type (`[int]` written as `INTEGER`)
-- a `--` comment written as a `/* */` comment at the end of its line
+- white space and line breaks
+- reserved words such as `select` are written in upper case
 
-Any other difference means the statement is left as written and listed in the report. A
-`Total = SUM(x)` column is such a case today: it would become `SUM(x) AS Total`, so the
-statement stays unformatted until a rule for it exists.
+Every other word, string, number and comment stays exactly as you wrote it, and the tool
+compares each formatted statement with the original to make sure. If anything else differs, or
+if the statement cannot be read, it is left as written and listed in the report. The most
+common reason is a missing semicolon before the next statement.
+
+When a number and a name touch, the formatted script of an obfuscation has a space between
+them (`SELECT 1a` becomes `SELECT 1 a`).
 
 Independently of pretty-printing, every name is written in one spelling throughout the
 script (see Names), in formatted and unformatted statements alike.

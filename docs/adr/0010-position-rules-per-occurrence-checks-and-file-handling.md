@@ -94,7 +94,7 @@ Adding a word to `keep.txt` stops it from being replaced from the next `obfuscat
 
 ## 5. SSMS scripts
 
-- sqlglot writes `[int]` as `INTEGER`. Dropping the brackets around a type word in a type position joins the permitted differences of record 0009; otherwise no SSMS table script could be formatted.
+- sqlglot writes `[int]` as `INTEGER`. Dropping the brackets around a type word in a type position joins the permitted differences of record 0009; otherwise no SSMS table script could be formatted. Decision record 0011 makes this unnecessary.
 - The `/****** Object: ... ******/` header is a comment and is handled like one.
 
 ## 6. sqlcmd and Hive variables
