@@ -391,6 +391,14 @@ def test_restored_text_is_not_read_again():
     assert deobfuscate(result.obfuscated, result.mapping).text == result.formatted
 
 
+def test_a_directive_value_is_escaped_anywhere_in_a_string():
+    path = ":r C:\\O'Brien\\data.sql\n"
+    result = run(path)
+    assert deobfuscate(result.obfuscated, result.mapping).text == path
+    restored = deobfuscate("SELECT 'text_001', N'from text_001 on'", result.mapping).text
+    assert restored == "SELECT 'C:\\O''Brien\\data.sql', N'from C:\\O''Brien\\data.sql on'"
+
+
 def test_a_name_that_is_a_whole_string_gets_no_brackets():
     mapping = run("SELECT [Customer Name] FROM t").mapping
     fake = mapping.names["customer name"].fake

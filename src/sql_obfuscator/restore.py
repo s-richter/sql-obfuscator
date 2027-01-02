@@ -109,7 +109,7 @@ class _Reader:
                 result.append(entry.spelling)
                 renamed.append(entry)
                 i += 2
-            elif i + 1 < len(parts) and (value := self._value(pair, match)) is not None:
+            elif i + 1 < len(parts) and (value := self._value(pair, region)) is not None:
                 result.append(value)
                 i += 2
             else:
@@ -120,16 +120,14 @@ class _Reader:
         word = "_".join(result)
         return self._written(word, renamed, match, region) if renamed else word
 
-    def _value(self, pair: str, match: re.Match[str]) -> str | None:
+    def _value(self, pair: str, region: str) -> str | None:
         value = self.values.get(pair.lower())
         if value is None:
             return None
         if not self.sql:
             return value.replace("''", "'")
-        before, after = self.text[match.start() - 1 : match.start()], self.text[match.end() :]
-        if before == "'" and after.startswith("'"):
-            return re.sub("''?", "''", value)
-        return value
+        # The value of a directive is stored as written, with single apostrophes.
+        return re.sub("''?", "''", value) if region == "string" else value
 
     def _note_unknown(self, first: str, second: str) -> None:
         adjective, animal = first.lower(), second.lower()
