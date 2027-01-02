@@ -135,6 +135,23 @@ def test_every_word_of_the_script_is_judged_as_listed_by_hand(expected: Path):
         ("ALTER TABLE t ADD INDEX [date] (a)", ["t", "[date]", "a"]),
         ("ALTER TABLE t DROP CONSTRAINT [date]", ["t", "[date]"]),
         ("CREATE TABLE t ([constraint] [date], [index] INT)", ["t", "[constraint]", "[index]"]),
+        # Not XML methods: these could be the user's own functions.
+        ("SELECT dbo.value('a', 'int')", ["value"]),
+        ("SELECT s.Value('a', 'int')", ["s", "Value"]),
+        ("SELECT s.[value]('a', 'int')", ["s", "[value]"]),
+        ("SELECT s.value('a', 'Customers')", ["s", "value"]),
+        ("SELECT s.value('a'), s.value(1, 'int')", ["s", "value", "s", "value"]),
+        ("SELECT s.value('a', 'int', 1), s.value", ["s", "value", "s", "value"]),
+        ("SELECT value('a', 'int'), exist('a')", ["value", "exist"]),
+        ("SELECT s.query(1), s.exist('a', 'b')", ["s", "query", "s", "exist"]),
+        ("SELECT a FROM s.nodes('a') AS b", ["a", "s", "nodes", "b"]),
+        ("SELECT s.modify('a')", ["s", "modify"]),
+        # Not the parameters of sp_executesql itself.
+        ("EXEC sp_Secret @stmt = 1, @params = 2", ["sp_Secret", "stmt", "params"]),
+        ("DECLARE @stmt INT, @params INT", ["stmt", "params"]),
+        ("EXEC sp_executesql @stmt, @params, @stmt = 1", ["stmt", "params", "stmt"]),
+        ("EXEC sp_executesql N'', N'', @params = 1", ["params"]),
+        ("EXEC sp_executesql @stmt = @stmt, @params = @params", ["stmt", "params"]),
         # Quoted words.
         ("SELECT [Order], [Select] FROM [Group]", ["[Order]", "[Select]", "[Group]"]),
         ("SELECT a FROM t JOIN u ON [Primary] = 1", ["a", "t", "u", "[Primary]"]),
@@ -179,12 +196,27 @@ KEYWORD_POSITIONS = [
     "SET DATEFIRST 1",
     "SET LOCK_TIMEOUT -1",
     "SET DEADLOCK_PRIORITY LOW",
+    "SELECT CAST('' AS XML).value('(/a)[1]', 'nvarchar(10)')",
+    "EXEC sp_executesql @stmt = N'', @params = N''",
+    "EXECUTE [sys].[sp_executesql] N'', @params = N''",
 ]
 
 
 @pytest.mark.parametrize("sql", KEYWORD_POSITIONS)
 def test_a_word_in_the_position_of_a_keyword_is_kept(sql: str):
     assert _names(sql) == []
+
+
+def test_xml_methods_are_kept_and_what_they_are_called_on_is_a_name():
+    sql = (
+        "SELECT x.n.value('(a/text())[1]', N'[decimal](9, 2)'), t.Doc.query('/a') "
+        "FROM t CROSS APPLY t.Doc.nodes('/a') AS x(n), @d.nodes('/b') y (m) "
+        "WHERE Doc.exist('/a') = 1"
+    )
+    expected = ["x", "n", "t", "Doc", "t", "t", "Doc", "x", "n", "d", "y", "m", "Doc"]
+    assert _names(sql) == expected
+    assert _names("UPDATE t SET a = 1, Doc.modify('x')") == ["t", "a", "Doc"]
+    assert _names("SET @d.modify('x')") == ["d"]
 
 
 def test_next_value_for_is_kept_and_its_sequence_is_a_name():
@@ -198,7 +230,7 @@ def test_every_word_the_rules_mention_is_in_the_word_lists():
     literals = re.findall(r'"([A-Z_ ]+)"', code)
     mentioned = {word for literal in literals for word in literal.split()}
     listed = word_rules.STRUCTURAL_WORDS | RESERVED | set(_structural_words())
-    assert mentioned - listed == {"DBO", "SYS", "INFORMATION_SCHEMA"}
+    assert mentioned - listed == {"DBO", "SYS", "INFORMATION_SCHEMA", "SP_EXECUTESQL"}
 
 
 def test_kept_words_say_which_rule_kept_them():
@@ -230,7 +262,7 @@ def test_whitespace_inside_a_quoted_name_matters_for_the_keep_list():
 
 
 def test_a_renamed_word_that_might_be_structural_is_flagged_for_the_report():
-    sql = "SELECT Date, x.value('a', 'int'), Region FROM dbo.Log s"
+    sql = "SELECT Date, x.value('a'), Region FROM dbo.Log s"
     tokens = tokenize(sql, Dialect.TSQL)
     flagged = [
         source_text(sql, tokens[w.index]) for w in classify(sql, tokens) if w.maybe_structural
@@ -319,6 +351,7 @@ def _structural_words() -> list[str]:
         # System procedures and schemas are known by their name alone.
         if word.replace("_", "").isalnum() and not word.startswith(("SP_", "XP_"))
     }
+    words |= word_rules.XML_METHODS | {"STMT", "PARAMS"}
     return sorted(words - {"DBO", "SYS", "INFORMATION_SCHEMA"})
 
 
@@ -328,12 +361,14 @@ def _fill(statement: str, words: Iterable[str], random: Random) -> tuple[str, se
     sql, starts = parts[0], set()
     for part, word in zip(parts[1:], words, strict=False):
         starts.add(len(sql))
+        # The XML methods are recognised in lower case only.
+        cased = word.lower() if word in word_rules.XML_METHODS else word.title()
         if sql.endswith(("@", "#")):  # no quotes after a sigil, so no reserved word either
-            sql += "Log" if word in RESERVED else word.title()
+            sql += "Log" if word in RESERVED else cased
         elif word in RESERVED or random.random() < 0.3:
-            sql += f"[{word.title()}]"
+            sql += f"[{cased}]"
         else:
-            sql += word.title()
+            sql += cased
         sql += part
     return sql, starts
 

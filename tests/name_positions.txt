@@ -98,3 +98,7 @@ INSERT TOP ( 5 ) ~ ( ~ , ~ ) SELECT ~ , ~ FROM ~
 DELETE TOP ( 5 ) ~ WHERE ~ = ~
 EXEC ~ 1 , @~
 EXEC ~ @~ , 1
+SELECT dbo.~ ( 'a' , 'int' ) , ~.~ ( 'a' , 1 ) , ~.~ ( ~ , 'int' ) FROM dbo.~ ( 'a' ) AS ~ ( ~ )
+EXEC ~ @~ = 'a' , @~ = 'int' , @~ = @~
+EXEC sp_executesql N'a' , N'b' , @~ = 1 , @~ = @~ OUTPUT
+EXEC sp_executesql @stmt = @~ , @params = @~ , @~ = 1 , @~ = @~
