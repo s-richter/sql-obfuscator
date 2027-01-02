@@ -16,6 +16,8 @@ sqlglot rewrites `CREATE TABLE t (c NTEXT)` into `CREATE TABLE t (c VARCHAR(MAX)
 - a column in a subquery or CTE given an alias equal to its own name (`r.UserId AS UserId`);
 - a `--` comment written as a `/* */` comment at the end of its line, provided every comment of the chunk survives in the same order.
 
+Decision record 0011 replaces this list: the original tokens are kept, and only white space and the letter case of reserved words may differ.
+
 Any other difference leaves the chunk as written and lists it in the report. The `Total = SUM(x)` rewrite that record 0005 accepted is not on the list: it reorders tokens and needs its own rule, which waits until a script needs it. Evidence from running this gate over the 35 T-SQL test scripts:
 
 | Chunks of the T-SQL scripts | Count |
